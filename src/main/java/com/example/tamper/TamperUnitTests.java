@@ -27,6 +27,7 @@ public class TamperUnitTests {
         testPinyinFullPinyin();
         testPinyinPhraseOverride();
         testPinyinEmptyAndNonChinese();
+        testPinyinDictionaryPatch();
         testIsChinese();
 
         testRenderModeByName();
@@ -70,6 +71,19 @@ public class TamperUnitTests {
     private static void testPinyinEmptyAndNonChinese() {
         assertEq("", PinyinHelper.getFirstLetters(""), "Empty string");
         assertEq("abc123", PinyinHelper.getFirstLetters("ABC123"), "Non-Chinese");
+    }
+
+    private static void testPinyinDictionaryPatch() {
+        // 2026-12 补丁：整合包 zh_cn 语言文件里出现但原字典缺失的汉字
+        assertEq("youding", PinyinHelper.getFullPinyin("铀锭"), "Patched pinyin: 铀锭");
+        assertEq("yd", PinyinHelper.getFirstLetters("铀锭"), "Patched initials: 铀锭");
+        assertEq("taiding", PinyinHelper.getFullPinyin("钛锭"), "Patched pinyin: 钛锭");
+        assertEq("wugang", PinyinHelper.getFullPinyin("钨钢"), "Patched pinyin: 钨钢");
+        assertEq("lv", PinyinHelper.getFullPinyin("氯"), "Patched pinyin: 氯 (u-umlaut -> v)");
+        assertEq("lvding", PinyinHelper.getFullPinyin("铝锭"), "Patched pinyin: 铝锭 (lv)");
+        assertEq("kangxingtisheng", PinyinHelper.getFullPinyin("抗性提升"), "Patched typo fix: 抗 -> kang");
+        assertEq("nei", PinyinHelper.getFullPinyin("内"), "Patched typo fix: 内 -> nei");
+        assertEq("jin", PinyinHelper.getFullPinyin("尽"), "Patched typo fix: 尽 -> jin");
     }
 
     private static void testIsChinese() {
