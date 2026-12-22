@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "WWW",
+    "WTW",
+    "WWW"
+  ],
+  "key": {
+    "W": {
+      "item": "minecraft:crafting_table"
+    },
+    "T": {
+      "item": "tamper:tamper_code"
+    }
+  },
+  "result": {
+    "item": "tamper:tamper_crafting_table",
+    "count": 1
+  }
+}
