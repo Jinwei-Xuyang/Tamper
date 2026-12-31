@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkRegistry;
@@ -580,11 +581,38 @@ public class TamperNetwork {
                 LOGGER.info("[Tamper] Bulk BlockState update: pool #{} -> {}, updated {} blocks",
                         msg.poolIndex, msg.renderMode, updated);
 
+                // 关键修复：服务端同步池 renderType（持久化到 pool_data.json）与
+                // 在线玩家物品 NBT。此前只有客户端更新本地副本，服务端权威池
+                // 仍是旧值 —— 放置判定走服务端 getPlacementState（物品无 NBT
+                // → 默认 SOLID），导致「切换后新放的方块不透明」。
+                TamperGeneratedPool.updateRenderType(msg.poolIndex, msg.renderMode);
+
+                var server = player.getServer();
+                if (server != null) {
+                    for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                        applyRenderModeNbt(p.getInventory().items, targetBlock, mode);
+                        applyRenderModeNbt(p.getInventory().armor, targetBlock, mode);
+                        applyRenderModeNbt(p.getInventory().offhand, targetBlock, mode);
+                        applyRenderModeNbt(java.util.List.of(p.containerMenu.getCarried()), targetBlock, mode);
+                    }
+                }
+
                 if (updated > 0) {
                     Tamper.bulkRenderModeUpdates.put(msg.poolIndex, mode);
                 }
             });
             ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** 服务端侧把渲染模式写入匹配的生成方块物品 NBT（与客户端 handleTamperBlockRenderMode 行为对齐） */
+    private static void applyRenderModeNbt(Iterable<ItemStack> stacks, Block targetBlock, RenderMode mode) {
+        for (ItemStack s : stacks) {
+            if (s.isEmpty()) continue;
+            if (s.getItem() instanceof TamperGeneratedBlockItem
+                    && s.getItem() == targetBlock.asItem()) {
+                s.getOrCreateTag().putString("tamper:render_mode", mode.getSerializedName());
+            }
         }
     }
 
