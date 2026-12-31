@@ -2,6 +2,7 @@ package com.jinweixuyang.tamper.mixin;
 
 import com.jinweixuyang.tamper.RenderMode;
 import com.jinweixuyang.tamper.TamperGeneratedBlock;
+import com.jinweixuyang.tamper.TamperGeneratedPool;
 import com.jinweixuyang.tamper.TamperPackManager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
