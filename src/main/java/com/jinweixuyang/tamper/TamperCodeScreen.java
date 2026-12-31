@@ -62,6 +62,7 @@ public class TamperCodeScreen extends Screen {
     private EditBox rInput, gInput, bInput, aInput;
 
     private Button detectButton;
+    private Button scanHeldButton;
     private Button faceButton;
     private Button createBlockBtn;
     private Button createItemBtn;
@@ -98,6 +99,8 @@ public class TamperCodeScreen extends Screen {
 
     private static final int   BTN_H           = 16;
     private static final int   BTN_GAP         = 5;
+    private static final int   SCAN_BOX_S      = 18;   // 扫描目标小方框（JEI 拖入目标 / 原模型预览）
+    private static final int   SCAN_BTN_W      = 56;   // 「扫描手持」按钮宽
     private static final int   SECTION_GAP     = 8;
     private static final int   LABEL_H         = 8;
     private static final int   PREVIEW_SIZE    = 22;
@@ -134,6 +137,7 @@ public class TamperCodeScreen extends Screen {
 
     private int faceLabelScreenY = -1;
     private int faceLabelScreenH = 0;
+    private int scanBoxX, scanBoxY;
     private String manualRenderType = null;
     private int transparencyLabelScreenY = -1;
     private int transparencyLabelScreenH = 0;
@@ -306,7 +310,10 @@ public class TamperCodeScreen extends Screen {
 
     private void createComponents() {
         int detectBtnW = 50;
-        int inputW = Math.max(80, rightPanelX - gap - canvasX - detectBtnW - 6);
+        // 顶部一行：[目标ID输入框][扫描][扫描手持][小方框]
+        // 输入框宽度 = 行宽 - 扫描(50) - 间距(6+4+4) - 手持按钮 - 小方框
+        int rowExtras = detectBtnW + SCAN_BTN_W + SCAN_BOX_S + 14;
+        int inputW = Math.max(80, rightPanelX - gap - canvasX - rowExtras);
 
         itemIdInput = new EditBox(this.font, canvasX, itemInputY, inputW, 16,
                 Component.translatable("gui.tamper.code.target_id"));
@@ -357,6 +364,17 @@ public class TamperCodeScreen extends Screen {
                 })
                 .pos(canvasX + inputW + 6, itemInputY).size(detectBtnW, 16).build();
         this.addRenderableWidget(detectButton);
+
+        // 「扫描手持」：把主手/副手拿着的物品（方块优先）设为扫描目标
+        scanHeldButton = Button.builder(Component.translatable("gui.tamper.code.scan_held"), btn -> scanHeld())
+                .pos(canvasX + inputW + 6 + detectBtnW + 4, itemInputY).size(SCAN_BTN_W, 16).build();
+        scanHeldButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                Component.translatable("gui.tamper.code.scan_held_tooltip")));
+        this.addRenderableWidget(scanHeldButton);
+
+        // 扫描目标小方框：展示目标原模型，可作为 JEI 幽灵拖放目标
+        scanBoxX = canvasX + inputW + 6 + detectBtnW + 4 + SCAN_BTN_W + 4;
+        scanBoxY = itemInputY - 1;
 
         int colGap = 2;
         int colW = Math.max(36, (leftPanelW - colGap) / 2);
@@ -484,6 +502,39 @@ public class TamperCodeScreen extends Screen {
             saveVariantButton.visible = showVariantButton;
             saveVariantButton.active = showVariantButton && !detectedFaces.isEmpty();
         }
+    }
+
+    // ==================== 扫描手持 + 目标小方框 ====================
+
+    /**
+     * 「扫描手持」按钮：读主手（为空时副手）的物品设为扫描目标。
+     * 方块最理想（小方框渲染原模型），普通物品也接受（画布同样支持编辑物品纹理）。
+     */
+    private void scanHeld() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        ItemStack held = mc.player.getMainHandItem();
+        if (held.isEmpty()) held = mc.player.getOffhandItem();
+        if (held.isEmpty()) {
+            mc.player.sendSystemMessage(Component.translatable("chat.tamper.error.held_empty"));
+            return;
+        }
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(held.getItem());
+        if (id != null) setScanTarget(id.toString());
+    }
+
+    /** 设定扫描目标（输入框联动 + 立即重新扫描纹理面） */
+    public void setScanTarget(String itemId) {
+        if (itemIdInput != null) {
+            itemIdInput.setValue(itemId);
+        }
+        detectFaces();
+        detectNbtVariant();
+    }
+
+    /** JEI 幽灵拖放目标区域（现取，窗口缩放后仍是最新位置） */
+    public net.minecraft.client.renderer.Rect2i getScanBoxRect() {
+        return new net.minecraft.client.renderer.Rect2i(scanBoxX, scanBoxY, SCAN_BOX_S, SCAN_BOX_S);
     }
 
     private void saveAsNbtVariant() {
@@ -1052,6 +1103,8 @@ public class TamperCodeScreen extends Screen {
             graphics.fill(p, canvasY, p + 1, canvasY + canvasScreenSize, 0xFF333333);
         }
 
+        renderScanBox(graphics, mouseX, mouseY, partialTick);
+
         graphics.drawString(this.font, Component.translatable("gui.tamper.code.color"), rightPanelX, colorLabelY, 0xFFFFFF, false);
         graphics.fill(rightPanelX - 1, colorPreviewY - 1, rightPanelX + PREVIEW_SIZE + 1, colorPreviewY + PREVIEW_SIZE + 1, 0xFFFFFFFF);
         graphics.fill(rightPanelX, colorPreviewY, rightPanelX + PREVIEW_SIZE, colorPreviewY + PREVIEW_SIZE, currentColor);
@@ -1256,6 +1309,71 @@ public class TamperCodeScreen extends Screen {
         }
 
         graphics.pose().popPose();
+    }
+
+    /** 渲染「扫描目标」小方框：JEI 拖放目标 + 选中目标的原模型展示 */
+    private void renderScanBox(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        int x = scanBoxX, y = scanBoxY, s = SCAN_BOX_S;
+        graphics.fill(x - 1, y - 1, x + s + 1, y + s + 1, 0xFF8B8B8B);
+        graphics.fill(x, y, x + s, y + s, 0xFF222222);
+
+        String itemIdStr = itemIdInput.getValue().trim();
+        boolean drew = false;
+        if (!itemIdStr.isEmpty()) {
+            ResourceLocation rl = ResourceLocation.tryParse(itemIdStr);
+            Item item = rl != null ? ForgeRegistries.ITEMS.getValue(rl) : null;
+            if (item instanceof BlockItem blockItem) {
+                BlockState state = blockItem.getBlock().defaultBlockState();
+                // 有方块实体（箱子等）的方块由 BER 渲染，renderSingleBlock 画不出来，回退物品图标
+                if (!state.hasBlockEntity()) {
+                    drew = renderBlockModel(graphics, state, x, y, s);
+                }
+            }
+            if (!drew && item != null) {
+                graphics.renderItem(new ItemStack(item), x + 1, y + 1);
+                drew = true;
+            }
+        }
+        if (!drew) {
+            graphics.drawString(this.font, "+", x + s / 2 - 3, y + s / 2 - 4, 0xFF666666, false);
+        }
+
+        if (mouseX >= x && mouseX < x + s && mouseY >= y && mouseY < y + s) {
+            java.util.List<Component> tips = new ArrayList<>();
+            tips.add(Component.translatable("gui.tamper.code.scan_box_hint"));
+            graphics.renderComponentTooltip(this.font, tips, mouseX, mouseY);
+        }
+    }
+
+    /**
+     * 用原版方块模型渲染器展示目标的 3D 原模型（inventory 等距视角）。
+     * 失败（模型缺失等）返回 false，由调用方回退物品图标。
+     */
+    private boolean renderBlockModel(GuiGraphics graphics, BlockState state, int boxX, int boxY, int boxS) {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            var buffers = mc.renderBuffers().bufferSource();
+            com.mojang.blaze3d.vertex.PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(boxX + boxS / 2.0, boxY + boxS / 2.0, 100);
+            float sc = boxS * 0.5f;
+            pose.scale(sc, -sc, sc);
+            // Y 轴翻转后旋转角取负，等价于原版物品栏方块的 [30, 225] 展示视角
+            pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-30.0F));
+            pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-225.0F));
+            pose.translate(-0.5, -0.5, -0.5);
+            com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
+            mc.getBlockRenderer().renderSingleBlock(state, pose, buffers,
+                    net.minecraft.client.renderer.LightTexture.FULL_BRIGHT,
+                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+            buffers.endBatch();
+            com.mojang.blaze3d.platform.Lighting.setupForFlatItems();
+            pose.popPose();
+            return true;
+        } catch (Exception e) {
+            LOGGER.warn("[Tamper] 方块原模型预览失败: {}", state, e);
+            return false;
+        }
     }
 
     private void drawInfoLine(GuiGraphics graphics, Component text, int xBase, int lineIndex) {

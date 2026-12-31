@@ -112,7 +112,17 @@ minecraft {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 
+repositories {
+    // JEI API（仅编译期；运行时不打包，未安装 JEI 时插件类不会被加载）
+    maven { url 'https://maven.blamejared.com' }
+}
+
 dependencies {
+    // JEI API（compileOnly）：幽灵拖放（拖入方块设为扫描目标）。
+    // 版本对齐测试实例的 jei-1.20.1-forge-15.74.0.233。
+    // 主 API 类（IModPlugin/IGhostIngredientHandler 等）在 common-api，Forge 专属类在 forge-api。
+    compileOnly fg.deobf("mezz.jei:jei-1.20.1-common-api:15.74.0.230")
+    compileOnly fg.deobf("mezz.jei:jei-1.20.1-forge-api:15.74.0.230")
     // 使用 gradle.properties 的 forge_version（47.4.0），与 mods.toml 的 [47.1,48) 兼容，
     // 也让本机 Gradle 缓存里已存在的产物可直接使用（硬编码 47.1.46 时离线无法解析）。
     minecraft "net.minecraftforge:forge:1.20.1-${forge_version}"
