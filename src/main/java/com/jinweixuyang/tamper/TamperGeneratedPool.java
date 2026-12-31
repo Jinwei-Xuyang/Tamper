@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -250,6 +251,35 @@ public class TamperGeneratedPool {
 
     public static ActivatedInfo getActivatedInfo(int index) {
         return ACTIVATED.get(index);
+    }
+
+    /**
+     * 解析生成方块/物品的有效渲染模式（单一事实来源 = 池位 renderType）。
+     *
+     * 背景：世界渲染读 BlockState 的 RENDER_MODE 属性（随区块存档持久化），
+     * 物品渲染读 ItemStack NBT —— 二者都可能在切换渲染模式时未被批量更新
+     * （批量更新只覆盖玩家周围区块 / 仅当时的物品），导致「刚进世界时
+     * 部分方块/物品与池配置不匹配」。池数据两端共享且随切换持久化，
+     * 故池优先：id 形如 tamper:gen_block_N / gen_item_N 且池位有记录时
+     * 返回池 renderType；否则回退调用方传入的值。
+     */
+    public static RenderMode resolveRenderMode(ResourceLocation id, RenderMode fallback) {
+        if (id == null) return fallback;
+        String path = id.getPath();
+        if (!Tamper.MOD_ID.equals(id.getNamespace()) || !path.startsWith("gen_")) {
+            return fallback;
+        }
+        int idx;
+        try {
+            idx = Integer.parseInt(path.substring(path.lastIndexOf('_') + 1));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+        ActivatedInfo info = ACTIVATED.get(idx);
+        if (info == null) return fallback;
+        String rt = info.renderType;
+        if (rt == null || rt.isEmpty()) return fallback;
+        return RenderMode.byName(rt);
     }
 
     public static Map<Integer, ActivatedInfo> getAllActivated() {

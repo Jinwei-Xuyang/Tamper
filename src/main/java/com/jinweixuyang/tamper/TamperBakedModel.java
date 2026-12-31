@@ -34,10 +34,15 @@ public class TamperBakedModel implements BakedModel, IForgeBakedModel {
     }
 
     // ========== 核心：动态渲染层（方块） ==========
+    // 池 renderType 优先（单一事实来源，跨会话/跨区块一致），
+    // BlockState 属性仅作池位未激活时的回退。
     @Override
     public ChunkRenderTypeSet getRenderTypes(@NotNull BlockState state, @NotNull RandomSource rand, @NotNull ModelData data) {
-        if (state.hasProperty(TamperGeneratedBlock.RENDER_MODE)) {
-            RenderMode mode = state.getValue(TamperGeneratedBlock.RENDER_MODE);
+        RenderMode mode = state.hasProperty(TamperGeneratedBlock.RENDER_MODE)
+                ? state.getValue(TamperGeneratedBlock.RENDER_MODE) : null;
+        mode = TamperGeneratedPool.resolveRenderMode(
+                net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock()), mode);
+        if (mode != null) {
             return switch (mode) {
                 case SOLID -> ChunkRenderTypeSet.of(net.minecraft.client.renderer.RenderType.solid());
                 case CUTOUT -> ChunkRenderTypeSet.of(net.minecraft.client.renderer.RenderType.cutout());
@@ -54,8 +59,14 @@ public class TamperBakedModel implements BakedModel, IForgeBakedModel {
     // 导致半透明方块在物品栏与手中渲染异常（发黑/不显示）。
     @Override
     public List<net.minecraft.client.renderer.RenderType> getRenderTypes(@NotNull ItemStack stack, boolean fabulous) {
+        RenderMode mode = null;
         if (stack.hasTag() && stack.getTag().contains("tamper:render_mode")) {
-            RenderMode mode = RenderMode.byName(stack.getTag().getString("tamper:render_mode"));
+            mode = RenderMode.byName(stack.getTag().getString("tamper:render_mode"));
+        }
+        // 池 renderType 优先：修复前获取的旧物品栈（无 NBT）进世界也能正确显示
+        mode = TamperGeneratedPool.resolveRenderMode(
+                net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()), mode);
+        if (mode != null) {
             return switch (mode) {
                 case SOLID -> List.of(net.minecraft.client.renderer.RenderType.entitySolid(
                         net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS));
@@ -127,9 +138,15 @@ public class TamperBakedModel implements BakedModel, IForgeBakedModel {
     @Override
     public boolean useAmbientOcclusion(BlockState state) {
         // 非 solid 模式关闭 AO，避免透明/半透明方块出现暗边与阴影异常（与原版玻璃一致）
-        if (state != null && state.hasProperty(TamperGeneratedBlock.RENDER_MODE)
-                && state.getValue(TamperGeneratedBlock.RENDER_MODE) != RenderMode.SOLID) {
-            return false;
+        // 池 renderType 优先（与 getRenderTypes 同一判定，保证 AO 与渲染层一致）
+        if (state != null) {
+            RenderMode mode = state.hasProperty(TamperGeneratedBlock.RENDER_MODE)
+                    ? state.getValue(TamperGeneratedBlock.RENDER_MODE) : null;
+            mode = TamperGeneratedPool.resolveRenderMode(
+                    net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock()), mode);
+            if (mode != null && mode != RenderMode.SOLID) {
+                return false;
+            }
         }
         return ((IForgeBakedModel) delegate).useAmbientOcclusion(state);
     }

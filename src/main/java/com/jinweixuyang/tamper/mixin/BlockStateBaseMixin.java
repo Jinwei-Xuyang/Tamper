@@ -30,12 +30,15 @@ public class BlockStateBaseMixin {
         if (id == null) return;
 
         // ===== 新方案：Tamper 自定义方块由 BlockState 的 RENDER_MODE 属性动态控制 =====
+        // 关键修复：池 renderType 优先（单一事实来源）—— BlockState 属性随区块
+        // 存档持久化，批量更新只覆盖切换时玩家周围的区块，旧存档/远距区块
+        // 属性可能是旧值，导致「刚进世界时遮挡/透明与池配置不匹配」。
         if (id.getNamespace().equals("tamper") && id.getPath().startsWith("gen_block_")) {
-            if (state.hasProperty(TamperGeneratedBlock.RENDER_MODE)) {
-                RenderMode mode = state.getValue(TamperGeneratedBlock.RENDER_MODE);
-                if (mode != RenderMode.SOLID) {
-                    cir.setReturnValue(false);
-                }
+            RenderMode fromState = state.hasProperty(TamperGeneratedBlock.RENDER_MODE)
+                    ? state.getValue(TamperGeneratedBlock.RENDER_MODE) : null;
+            RenderMode mode = TamperGeneratedPool.resolveRenderMode(id, fromState);
+            if (mode != null && mode != RenderMode.SOLID) {
+                cir.setReturnValue(false);
             }
             return;
         }
