@@ -50,7 +50,15 @@ public class TamperReloadScheduler {
     }
 
     public static void unlockOperation() {
-        OPERATION_LOCK.unlock();
+        // 防御：对未持有的 ReentrantLock 解锁会抛 IllegalMonitorStateException
+        // 直接崩溃游戏（曾因 saveRenderTypeOnly/handleTamperBlockRenderMode
+        // 双重 endOperation 触发）。降级为 WARN 日志。
+        if (OPERATION_LOCK.isHeldByCurrentThread()) {
+            OPERATION_LOCK.unlock();
+        } else {
+            LOGGER.warn("[Tamper] unlockOperation: 当前线程未持有操作锁（重复解锁？）",
+                    new IllegalStateException("stack trace"));
+        }
     }
 
     public static boolean isOperationLocked() {

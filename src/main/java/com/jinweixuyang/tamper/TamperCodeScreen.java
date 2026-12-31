@@ -1622,8 +1622,12 @@ public class TamperCodeScreen extends Screen {
     }
 
     private void handleTamperBlockRenderMode(ResourceLocation blockId) {
+        // 关键修复：锁由唯一调用方 saveRenderTypeOnly 的 beginOperation/endOperation 统一持有。
+        // 此前本方法自带 finally { endOperation(); }，而 saveRenderTypeOnly 的 finally
+        // 也会 endOperation —— 走 gen_block 路径 return 后外层再次 unlock，
+        // 对未持有的 ReentrantLock 解锁触发 IllegalMonitorStateException 崩溃。
         Minecraft mc = Minecraft.getInstance();
-        try {
+        {
             RenderMode mode = manualRenderType != null ? RenderMode.fromLegacy(manualRenderType) : RenderMode.SOLID;
             String modeName = mode.getSerializedName();
 
@@ -1733,9 +1737,6 @@ public class TamperCodeScreen extends Screen {
             if (mc.player != null) {
                 mc.player.sendSystemMessage(Component.translatable("chat.tamper.success.transparency_switched", modeName));
             }
-
-        } finally {
-            endOperation();
         }
     }
 
