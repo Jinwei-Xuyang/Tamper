@@ -13,7 +13,7 @@ mixin {
 }
 
 version = mod_version
-group = 'com.example.tamper'
+group = mod_group_id
 
 base {
     archivesName = mod_id
@@ -294,7 +294,7 @@ tasks.register('patchMixinRefmap') {
         }
         tsrg.eachLine { line ->
             def parts = line.trim().split(/\s+/)
-            if (parts.length == 3 && parts[0].startsWith('com/example/tamper/mixin/')) {
+            if (parts.length == 3 && parts[0].startsWith('com/jinweixuyang/tamper/mixin/')) {
                 add(parts[0], parts[1], parts[2])
             }
         }
