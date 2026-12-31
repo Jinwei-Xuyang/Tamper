@@ -6,6 +6,8 @@ license="MIT"
 modId="tamper"
 version="${mod_version}"
 displayName="篡改者"
+logoFile="logo.png"
+logoBlur=false
 description='''
 篡改核心，游戏内材质编辑与内容生成工具。
 右键打开画布，绘制纹理以覆写既有材质，或生成全新方块、物品。自动识别透明像素，支持 Cutout / Translucent 渲染模式手动切换。内置篡改合成台，可编辑自定义配方并即时生效。生成内容可导出为材质包或子模组，便于分发。
@@ -18,6 +20,13 @@ authors="JinweiXuyang"
 modId="forge"
 mandatory=true
 versionRange="[47.1,48)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.tamper]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
 ordering="NONE"
 side="BOTH"
 
